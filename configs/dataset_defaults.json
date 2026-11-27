@@ -1,0 +1,47 @@
+{
+  "default": {
+    "training": {
+      "k": 5,
+      "runs": 5,
+      "batch_size": 32,
+      "epochs": 100,
+      "lr": 5e-06,
+      "l2": 0.005,
+      "alpha": 1.0,
+      "beta": 5.0,
+      "beta_supcon": 1.0,
+      "gamma_sparsity": 10.0,
+      "delta_entropy": 1.0,
+      "patience": 10,
+      "decay_factor": 0.5,
+      "lambda_ebp": 0.001,
+      "seed": 42,
+      "num_workers": 4,
+      "log_every": 0
+    },
+    "threshold": {
+      "alpha": 0.6,
+      "gamma": 0.7,
+      "sigmoid_threshold": 0.5
+    },
+    "custom_data": {
+      "val_split": 0.1,
+      "test_split": 0.1,
+      "split_seed": 42
+    },
+    "tiny": {
+      "enabled": false,
+      "train_samples": 256,
+      "val_samples": 128,
+      "test_samples": 128,
+      "seed": 42
+    },
+    "rule_extraction": {
+      "foldsem": {
+        "ratio": 0.8,
+        "tail": 0.005
+      },
+      "top_k_filter_images": 10
+    }
+  }
+}

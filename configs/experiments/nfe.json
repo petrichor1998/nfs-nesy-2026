@@ -1,0 +1,17 @@
+{
+  "id": "nfe",
+  "legacy_exp_num": 7,
+  "display_name": "NFE",
+  "description": "NeSyFOLD-EBP (NFE) baseline. Train the CNN with Elite BackProp and extract rules with FOLD-SE-M.",
+  "trainer_mode": "ebp",
+  "filter_target_mode": "ebp",
+  "sparsity_loss": "calculate_sparsity_loss2",
+  "threshold": {
+    "enabled": false,
+    "alpha": 0.6,
+    "gamma": 0.7
+  },
+  "random_k": false,
+  "alpha_override": null,
+  "beta_override": null
+}

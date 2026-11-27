@@ -1,0 +1,17 @@
+{
+  "id": "nfs",
+  "legacy_exp_num": 3,
+  "display_name": "NFS",
+  "description": "Main sparse-filter method from the CVPR 2026 draft. Random class-specific filter assignment with threshold subtraction before sigmoid and BCE sparsity loss.",
+  "trainer_mode": "standard",
+  "filter_target_mode": "random_k",
+  "sparsity_loss": "calculate_sparsity_loss2",
+  "threshold": {
+    "enabled": true,
+    "alpha": 0.6,
+    "gamma": 0.7
+  },
+  "random_k": true,
+  "alpha_override": null,
+  "beta_override": null
+}

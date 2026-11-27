@@ -1,0 +1,17 @@
+{
+  "id": "nfs_ab2",
+  "legacy_exp_num": 4,
+  "display_name": "NFS-AB2",
+  "description": "CVPR 2026 ablation AB2. Random class-specific filter assignment with sparsity loss only and no cross-entropy term.",
+  "trainer_mode": "standard",
+  "filter_target_mode": "random_k",
+  "sparsity_loss": "calculate_sparsity_loss2",
+  "threshold": {
+    "enabled": true,
+    "alpha": 0.6,
+    "gamma": 0.7
+  },
+  "random_k": true,
+  "alpha_override": 0.0,
+  "beta_override": null
+}

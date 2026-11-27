@@ -1,0 +1,11 @@
+__pycache__/
+.venv/
+.env
+runs/
+exp_logs/
+datasets/
+places365/
+GTSRB/
+*.pt
+*.pth
+paper-data/

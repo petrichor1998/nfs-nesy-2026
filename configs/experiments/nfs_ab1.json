@@ -1,0 +1,17 @@
+{
+  "id": "nfs_ab1",
+  "legacy_exp_num": 1,
+  "display_name": "NFS-AB1",
+  "description": "CVPR 2026 ablation AB1. Use initial activation-probability assignment instead of random class-specific filter assignment.",
+  "trainer_mode": "standard",
+  "filter_target_mode": "probability",
+  "sparsity_loss": "calculate_sparsity_loss2",
+  "threshold": {
+    "enabled": true,
+    "alpha": 0.6,
+    "gamma": 0.7
+  },
+  "random_k": false,
+  "alpha_override": null,
+  "beta_override": null
+}

@@ -1,0 +1,17 @@
+{
+  "id": "nfs_ab3",
+  "legacy_exp_num": 5,
+  "display_name": "NFS-AB3",
+  "description": "CVPR 2026 ablation AB3. Random class-specific filter assignment with no threshold subtraction before the sigmoid.",
+  "trainer_mode": "standard",
+  "filter_target_mode": "random_k",
+  "sparsity_loss": "calculate_sparsity_loss4",
+  "threshold": {
+    "enabled": false,
+    "alpha": 0.6,
+    "gamma": 0.7
+  },
+  "random_k": true,
+  "alpha_override": null,
+  "beta_override": null
+}
