@@ -12,6 +12,7 @@ import torch
 from torch.nn import CrossEntropyLoss
 from torch.optim import Adam
 from torch.optim.lr_scheduler import ReduceLROnPlateau
+from torchvision import transforms as T
 
 os.environ.setdefault("TF_CPP_MIN_LOG_LEVEL", "2")
 os.environ.setdefault("MPLCONFIGDIR", os.path.join("/tmp", "matplotlib"))
@@ -241,12 +242,46 @@ def load_dataset_with_console_policy(dataset_name: str, batch_size: int, args):
         return get_dataset_loaders(dataset_name, batch_size, args)
 
 
-def build_model(model_name: str, num_classes: int):
+def build_model(model_name: str, num_classes: int, *, pretrained=True):
     if model_name == "vgg16":
-        return VGG16(num_classes=num_classes), 512
+        return VGG16(num_classes=num_classes, pretrained=pretrained), 512
     if model_name == "resnet50":
-        return ResNet50(num_classes=num_classes), 2048
+        return ResNet50(num_classes=num_classes, pretrained=pretrained), 2048
     raise ValueError(f"Unknown model {model_name}")
+
+
+def get_class_names(dataset, num_classes):
+    while isinstance(dataset, torch.utils.data.Subset):
+        dataset = dataset.dataset
+    names = getattr(dataset, "classes", getattr(dataset, "class_list", None))
+    if names is not None and len(names) == num_classes:
+        return [str(name) for name in names]
+    return [str(index) for index in range(num_classes)]
+
+
+def get_inference_preprocessing(dataset):
+    while isinstance(dataset, torch.utils.data.Subset):
+        dataset = dataset.dataset
+    operations = getattr(getattr(dataset, "transform", None), "transforms", ())
+    preprocessing = []
+    for operation in operations:
+        if isinstance(operation, T.Resize):
+            preprocessing.append({
+                "operation": "resize",
+                "size": operation.size,
+                "interpolation": operation.interpolation.name,
+                "max_size": operation.max_size,
+                "antialias": operation.antialias,
+            })
+        elif isinstance(operation, T.ToTensor):
+            preprocessing.append({"operation": "tensor"})
+        elif isinstance(operation, T.Normalize):
+            preprocessing.append({
+                "operation": "normalize",
+                "mean": list(operation.mean),
+                "std": list(operation.std),
+            })
+    return preprocessing
 
 
 LOSS_FUNCTIONS = {
@@ -710,6 +745,8 @@ def main():
                 "dataset_name": dataset_name,
                 "dataset_label": dataset_label,
                 "model_name": model_name,
+                "class_names": get_class_names(train_loader.dataset, num_classes),
+                "inference_preprocessing": get_inference_preprocessing(test_loader.dataset),
                 "run": run,
                 "seed": run_seed,
                 "execution": execution,

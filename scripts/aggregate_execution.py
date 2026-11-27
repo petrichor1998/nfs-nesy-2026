@@ -39,6 +39,7 @@ RULE_METADATA_KEYS = {
     "rule_file",
     "checkpoint_path",
     "foldsem_params",
+    "filter_binarization",
     "threshold_params",
     "rule_extraction_label",
     "rule_extraction_dir",
@@ -50,6 +51,7 @@ RULE_EXTRACTION_LABEL_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
 PROVENANCE_CONTAINER_KEYS = {
     "effective_dataset_defaults",
     "execution",
+    "filter_binarization",
     "foldsem_params",
     "legacy_artifacts",
     "metadata",

@@ -9,7 +9,11 @@ import pandas as pd
 import requests
 
 
-LEGACY_API_URL = "http://foldse-loadbalancer-339280618.us-east-1.elb.amazonaws.com"
+HTTP_API_URL = "http://ec2-52-0-60-249.compute-1.amazonaws.com"
+HTTP_API_URLS = {
+    HTTP_API_URL,
+    "http://foldse-loadbalancer-339280618.us-east-1.elb.amazonaws.com",
+}
 
 
 class FoldsemError(RuntimeError):
@@ -20,10 +24,10 @@ class FoldsemClient:
     def __init__(self):
         base_url = os.environ.get("FOLDSEM_API_URL", "").rstrip("/")
         url = urlsplit(base_url)
-        if base_url == LEGACY_API_URL and os.environ.get("FOLDSEM_ALLOW_HTTP") != "1":
+        if base_url in HTTP_API_URLS and os.environ.get("FOLDSEM_ALLOW_HTTP") != "1":
             raise FoldsemError("The legacy FOLD-SE-M endpoint requires FOLDSEM_ALLOW_HTTP=1.")
         if (
-            (url.scheme != "https" and base_url != LEGACY_API_URL)
+            (url.scheme != "https" and base_url not in HTTP_API_URLS)
             or not url.hostname
             or url.username is not None
             or url.password is not None
@@ -86,15 +90,9 @@ class FoldsemClient:
             raise FoldsemError("FOLD-SE-M returned invalid rule counts.") from None
 
         splits = ("train", "val", "test")
-        tested = self.post("foldmodel_multicategory_json", {
-            "test_data_frame_json_list": [encoded[split] for split in splits],
-            "json_model": model_json,
-        })
-        if not isinstance(tested, list) or len(tested) != len(splits):
-            raise FoldsemError("FOLD-SE-M did not return three split results.")
+        tested = self.evaluate(model_json, [encoded[split] for split in splits])
         accuracies = {}
-        for split, response in zip(splits, tested):
-            result = checked_result(response, f"{split} evaluation")
+        for split, result in zip(splits, tested):
             try:
                 accuracy = float(result["accuracy"])
             except (KeyError, TypeError, ValueError):
@@ -104,6 +102,25 @@ class FoldsemClient:
             accuracies[split] = accuracy
 
         return rules, model_json, stats, accuracies
+
+    def evaluate(self, model_json, datasets):
+        tested = self.post("foldmodel_multicategory_json", {
+            "test_data_frame_json_list": datasets,
+            "json_model": model_json,
+        })
+        if not isinstance(tested, list) or len(tested) != len(datasets):
+            raise FoldsemError("FOLD-SE-M returned an unexpected number of evaluation results.")
+        return [checked_result(result, "evaluation") for result in tested]
+
+    def predict(self, model_json, features):
+        columns = [f"str_{index}" for index in range(len(features) + 1)]
+        # The last column names the target expected by the saved model.
+        frame = pd.DataFrame([[*features, None]], columns=columns)
+        result, = self.evaluate(model_json, [frame.to_json(orient="split")])
+        predictions = result.get("test_results")
+        if not isinstance(predictions, list) or len(predictions) != 1:
+            raise FoldsemError("FOLD-SE-M did not return one per-row prediction.")
+        return predictions[0]
 
 
 def checked_result(response, stage):

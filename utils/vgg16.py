@@ -120,10 +120,12 @@ class VGG16(nn.Module):
     def __init__(
         self, 
         num_classes=10,
-        freeze = False
+        freeze=False,
+        pretrained=True,
     ):
         super(VGG16, self).__init__()
-        og_vgg = models.vgg16(weights=VGG16_Weights.IMAGENET1K_V1)
+        weights = VGG16_Weights.IMAGENET1K_V1 if pretrained else None
+        og_vgg = models.vgg16(weights=weights)
 
         self.features = og_vgg.features
         self.avgpool = og_vgg.avgpool

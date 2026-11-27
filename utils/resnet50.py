@@ -3,9 +3,10 @@ import torch.nn as nn
 from torchvision import models
 
 class ResNet50(nn.Module):
-    def __init__(self, num_classes=10, freeze=False):
+    def __init__(self, num_classes=10, freeze=False, pretrained=True):
         super(ResNet50, self).__init__()
-        og_resnet = models.resnet50(pretrained=True)
+        weights = models.ResNet50_Weights.IMAGENET1K_V1 if pretrained else None
+        og_resnet = models.resnet50(weights=weights)
 
         # everything up to and including layer4 is the conv part
         self.features = nn.Sequential(

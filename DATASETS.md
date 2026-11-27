@@ -83,3 +83,7 @@ TorchVision downloads these datasets automatically on the first run.
 | `Flowers` | [Oxford Flowers102](https://www.robots.ox.ac.uk/~vgg/data/flowers/102/) | `datasets/flowers102` | Official train, validation, test |
 
 For manual downloads, extract the archives into the layout expected by the linked TorchVision dataset classes: [DTD](https://docs.pytorch.org/vision/stable/generated/torchvision.datasets.DTD.html), [OxfordIIITPet](https://docs.pytorch.org/vision/stable/generated/torchvision.datasets.OxfordIIITPet.html), and [Flowers102](https://docs.pytorch.org/vision/stable/generated/torchvision.datasets.Flowers102.html).
+
+## Semantic predicate labeling
+
+The visualization commands use the same images and saved splits as training. For Appendix C, get the full [ADE20K annotated dataset](https://groups.csail.mit.edu/vision/datasets/ADE20K/) with instance masks and per-image JSON files. Use the extracted directory containing `images/ADE/training/` as `--ade20k`. The Places presets select ADE20K scenes that match their classes. You can also use a custom mask manifest as described in the [README](README.md#label-rules-with-concepts).

@@ -17,7 +17,7 @@ python -m pip install -r requirements.txt
 For a CPU-only installation, install the pinned PyTorch pair from the CPU index before installing the requirements.
 
 ```bash
-python -m pip install torch==2.10.0 torchvision==0.25.0 --index-url https://download.pytorch.org/whl/cpu
+python -m pip install torch==2.10.0+cpu torchvision==0.25.0+cpu --extra-index-url https://download.pytorch.org/whl/cpu
 python -m pip install -r requirements.txt
 ```
 
@@ -25,7 +25,7 @@ The first training run downloads ImageNet weights through TorchVision. Follow th
 
 ## FOLD-SE-M access
 
-Use the [original NeSyFOLD registration instructions](https://github.com/petrichor1998/nesyfold_codebase#nesyfold-code-base) to find the account registration page. Ask the API provider for the current HTTPS base URL. The client appends `/auth/foldmodel_multicategory/` for training and `/auth/foldmodel_multicategory_json/` for evaluation. Set credentials in your shell before extraction.
+Register for an API account on the [FOLD-SE-M service](http://ec2-52-0-60-249.compute-1.amazonaws.com/foldse-api/). The registration page uses HTTP. Use a dedicated API password. If the provider gives you an HTTPS base URL, use it for API requests. The client appends `/auth/foldmodel_multicategory/` for training and `/auth/foldmodel_multicategory_json/` for evaluation. Set credentials in your shell before extraction.
 
 ```bash
 read -rp 'FOLD-SE-M HTTPS base URL: ' FOLDSEM_API_URL
@@ -35,10 +35,10 @@ printf '\n'
 export FOLDSEM_API_URL FOLDSEM_USERNAME FOLDSEM_PASSWORD
 ```
 
-The original NeSyFOLD client uses the legacy HTTP host below. Its current availability is unverified. If you have dedicated API credentials and choose to send them over plain HTTP, set these two variables in addition to your username and password.
+The provider also serves the API over plain HTTP. If you choose to send dedicated API credentials over that connection, set the following variables in addition to your username and password.
 
 ```bash
-export FOLDSEM_API_URL=http://foldse-loadbalancer-339280618.us-east-1.elb.amazonaws.com
+export FOLDSEM_API_URL=http://ec2-52-0-60-249.compute-1.amazonaws.com
 export FOLDSEM_ALLOW_HTTP=1
 ```
 
@@ -71,7 +71,7 @@ for dataset in DTD oxfordpets Flowers; do
 done
 ```
 
-The presets follow Appendices A and B for the reported training and FOLD-SE-M hyperparameters. The release uses seeds 42–46, the best validation checkpoint by default, and an EBP penalty weight of 0.001 from the original training default. Exact published numbers also depend on historical data ordering, checkpoint selection, hardware, and the hosted learner version. The historical Table 3 NFE checkpoints and exact training recipe could not be recovered. Its commands follow Appendix B and their results have yet to be verified against the published rows. For P10, the release follows the existing extraction pipeline's 10% confidence selection for NF, NFS, AB1 and AB3. ERIC values are external baselines. The NF training metrics provide the vanilla CNN column. For Appendix C semantic predicate labeling with segmentation masks, see the [original NeSyFOLD labeling workflow](https://github.com/petrichor1998/nesyfold_codebase#semantic-labeling-of-the-predicate-of-the-rule-set-generated).
+The presets follow Appendices A and B for the reported training and FOLD-SE-M hyperparameters. The release uses seeds 42–46, the best validation checkpoint by default, and an EBP penalty weight of 0.001 from the original training default. Exact published numbers also depend on historical data ordering, checkpoint selection, hardware, and the hosted learner version. The historical Table 3 NFE checkpoints and exact training recipe could not be recovered. Its commands follow Appendix B and their results have yet to be verified against the published rows. For P10, the release follows the existing extraction pipeline's 10% confidence selection for NF, NFS, AB1 and AB3. ERIC values are external baselines. The NF training metrics provide the vanilla CNN column. The sections below cover the filter overlays in Figure 3 and the semantic predicate labels in Appendix C.
 
 ### Train and extract separately
 
@@ -87,6 +87,60 @@ python scripts/aggregate_execution.py "$execution_dir"
 ```
 
 Use `--tables-only` with `generate_results.py` to export CSVs locally. Use `--checkpoint latest` to extract from final-epoch weights or `--top-filter-images 10` for filter activation overlays. Rule outputs are under `rule_extraction/` in each run, including `rules.txt`, `rules_raw.txt`, `foldsem_model.json`, filter tables and `metrics.json`. The execution summary reports mean and sample standard deviation across runs. Compare `final_test_acc`, `rule_accuracy.test`, and `program_size` to the paper's CNN accuracy, rule accuracy, and rule-set size, respectively. Rule accuracy follows the API's returned scale.
+
+## View filter heatmaps
+
+These commands use your saved checkpoint and split. Set `run_dir` to the path of a single completed run, such as a `run1_seed42` directory. Open the printed `index.html` in a browser to compare the original, heatmap, and overlay. Use a new output directory for each gallery.
+
+```bash
+# Make a gallery from a checkpoint, before or after rule extraction.
+python visualize_filters.py --run-dir "$run_dir" --filters 145 295 38 --top-k 3
+
+# Use saved rules to select one filter per class, as in Figure 3.
+python visualize_filters.py --run-dir "$run_dir" --figure-3 --output figure3
+
+# Visualize every filter in the saved rules on held-out images.
+python visualize_filters.py --run-dir "$run_dir" --split test --top-k 3
+```
+
+Figure 3 mode picks the first positive filter predicate in the first rule for each class. A class with no positive filter predicate in its first rule appears without images. For each selected filter, the gallery ranks images by the L2 norm of the feature-map entries. The default checkpoint matches the one used in rule extraction when rule metadata is available, and falls back to the best validation checkpoint.
+
+## Label rules with concepts
+
+For the Places presets, download the [ADE20K full annotated dataset](https://groups.csail.mit.edu/vision/datasets/ADE20K/) and extract the version containing `images/ADE/training` with per-image JSON annotations and instance masks.
+
+```bash
+python label_filters.py --run-dir "$run_dir" --ade20k /path/to/ADE20K_2021_17_01
+```
+
+With your own annotated images, create a JSON array as shown below. Paths are relative to the JSON file. Each binary mask must match its image dimensions. Use black pixels for background and nonzero pixels for the concept. Multiple masks may name the same concept.
+
+```json
+[
+  {
+    "image": "images/example.png",
+    "masks": [{"concept": "bed", "path": "masks/example_bed.png"}]
+  }
+]
+```
+
+```bash
+python label_filters.py --run-dir "$run_dir" --masks annotations.json
+```
+
+The command ranks annotated images by filter activation and compares the above-median positive region of each top feature map with the concept masks. It writes mean IoU scores and selected labels to `semantic_labels/filter_concepts.json` and a readable program to `semantic_labels/rules_labeled.txt`. `--top-k` controls the number of annotated images per filter. `--margin` controls how close a concept's mean IoU must be to the highest score. Filters without a positive overlap keep their numeric predicate. The original rules and saved API model remain available for inference.
+
+## Predict on a new image
+
+```bash
+# CNN and hosted rule predictions, plus a local heatmap gallery.
+python predict.py --run-dir "$run_dir" --image sample.jpg
+
+# Run the CNN and visualize its filters entirely locally.
+python predict.py --run-dir "$run_dir" --image sample.jpg --cnn-only --filters 145 --output cnn_example
+```
+
+Prediction writes `prediction.json` and `index.html`. For a rule prediction, generate rules first with the current version so the extraction saves the filter thresholds and cutoff. For older rule outputs, retain a copy of the existing artifacts before re-extracting. The API receives only the binarized feature row and the saved rule model.
 
 ## Train on your own images
 

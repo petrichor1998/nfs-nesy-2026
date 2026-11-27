@@ -7,10 +7,9 @@ from pathlib import Path
 import torch
 from torch.utils.data import DataLoader, Subset
 
-from data_split_manifest import apply_data_split_manifest, load_data_split_manifest
 from foldsem_api import FoldsemClient, FoldsemError
 from simplify_rules import simplify_rule
-from train import build_model, get_dataset_loaders, rebuild_dataloader, set_seed
+from run_artifacts import SavedRun
 from utils.utils import (
     calculate_threshold,
     create_filter_data_ebp,
@@ -37,8 +36,6 @@ def main():
 
     run = args.run_dir.resolve()
     try:
-        if not (run / "metrics.json").is_file():
-            raise ValueError("The run must have completed training and written metrics.json.")
         client = None if args.tables_only else FoldsemClient()
         extract(run, args, client)
     except (FoldsemError, OSError, ValueError) as error:
@@ -46,15 +43,12 @@ def main():
 
 
 def extract(run, args, client):
-    manifest = json.loads((run / "config.json").read_text())
-    splits = load_data_split_manifest(run)
-    if splits is None:
-        raise ValueError("Missing training data_split.json.")
-
+    saved = SavedRun(run)
+    manifest = saved.manifest
     model_name = manifest["model_name"]
-    dataset = manifest["dataset_name"]
+    dataset = saved.dataset_name
     method = manifest["experiment"]["trainer_mode"]
-    params = manifest["params"]
+    params = saved.params
     threshold_cfg = params["threshold"]
     defaults = manifest["effective_dataset_defaults"]
     foldsem_defaults = defaults["rule_extraction"]["foldsem"]
@@ -62,29 +56,17 @@ def extract(run, args, client):
     tail = args.tail if args.tail is not None else foldsem_defaults["tail"]
     if not ratio > 0 or not 0 <= tail <= 1:
         raise ValueError("Use a positive ratio and tail in [0, 1].")
-    training_args = argparse.Namespace(**manifest["cli_args"])
-    set_seed(manifest["seed"])
-    device = torch.device("cuda:0" if torch.cuda.is_available() else "cpu")
-    train, val, test, num_classes, _ = get_dataset_loaders(dataset, params["batch_size"], training_args)
-    loaders = apply_data_split_manifest(train, val, test, splits)
-    train, val, test = [
-        rebuild_dataloader(loader, False, training_args.num_workers, device.type == "cuda")
-        for loader in loaders
-    ]
-
-    model, num_filters = build_model(model_name, num_classes)
+    train, val, test = saved.data()
+    model, num_filters, checkpoint = saved.model(args.checkpoint)
+    device = saved.device
     checkpoint_path = run / "checkpoints" / f"{args.checkpoint}.pt"
-    checkpoint = torch.load(checkpoint_path, map_location="cpu", weights_only=True)
-    model.load_state_dict(checkpoint["model_state_dict"])
-    model = model.to(device).eval()
-
-    output = run / "rule_extraction"
+    output = saved.rules_dir
     output.mkdir(exist_ok=True)
     if (output / "metrics.json").exists():
         raise ValueError(f"Rules already exist in {output}. Move that directory before re-extracting.")
     tables = {split: output / f"{split}_filters.csv" for split in ("train", "val", "test")}
     if method == "ebp":
-        create_filter_data_ebp(
+        threshold = create_filter_data_ebp(
             train, val, test, model, *tables.values(), device, num_filters,
             alpha=threshold_cfg["alpha"], gamma=threshold_cfg["gamma"],
         )
@@ -104,12 +86,12 @@ def extract(run, args, client):
             threshold_source = "checkpoint"
 
         if dataset == "P10" and params["alpha"] != 0:
-            indices = find_subset(train, model, device, params, m=0.1, num_classes=num_classes)
+            indices = find_subset(train, model, device, params, m=0.1, num_classes=len(saved.class_names))
             if not indices:
                 raise ValueError("P10 confidence selection produced no training rows.")
             train = DataLoader(
                 Subset(train.dataset, indices), batch_size=params["batch_size"],
-                num_workers=training_args.num_workers, pin_memory=device.type == "cuda",
+                num_workers=train.num_workers, pin_memory=device.type == "cuda",
             )
         create_filter_data_sigmoid(
             train, val, test, model, *tables.values(), device, params, threshold_tensor=threshold,
@@ -149,6 +131,11 @@ def extract(run, args, client):
         "foldsem_params": {"ratio": ratio, "tail": tail},
         "threshold_params": threshold_cfg,
         "threshold_source": threshold_source,
+        "filter_binarization": {
+            "method": "ebp" if method == "ebp" else "sigmoid",
+            "threshold": None if threshold is None else threshold.tolist(),
+            "sigmoid_cutoff": defaults["threshold"]["sigmoid_threshold"],
+        },
         "checkpoint_path": str(checkpoint_path),
         "checkpoint_role": args.checkpoint,
         "checkpoint_epoch": checkpoint["epoch"],
