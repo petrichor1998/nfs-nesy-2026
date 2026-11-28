@@ -4,6 +4,8 @@ Companion code for *Improving Interpretability and Accuracy in Neuro-Symbolic Ru
 
 Train an ImageNet-pretrained CNN, binarize its final convolutional filter activations, and learn a rule set with the hosted FOLD-SE-M API.
 
+**Live FOLD-SE-M verification is pending because registration returned an error.** You can train and evaluate CNNs, export binary filter tables, make CNN predictions, and view heatmaps without an API account. Hosted rule learning and rule predictions have been smoke-tested with mocked responses.
+
 ## Install
 
 From the repository root, create a Python 3.10 environment. A CUDA GPU is recommended for the full tables. Training also runs on CPU.
@@ -23,9 +25,19 @@ python -m pip install -r requirements.txt
 
 The first training run downloads ImageNet weights through TorchVision. Follow the [dataset download and layout instructions](DATASETS.md) before running a paper dataset.
 
+## Try the CPU smoke test
+
+From the repository root, run this after installing dependencies.
+
+```bash
+python scripts/smoke_test.py
+```
+
+This creates a tiny synthetic dataset, trains VGG16 for one epoch on CPU, evaluates its held-out split, exports binary filter tables, and generates a CNN prediction and an HTML heatmap gallery. Open the gallery path printed at the end. The results are saved under `runs/`. Allow about 4 GB for checkpoints and TorchVision ImageNet weights. TorchVision downloads the weights on the first run if they are absent.
+
 ## FOLD-SE-M access
 
-Register for an API account on the [FOLD-SE-M service](http://ec2-52-0-60-249.compute-1.amazonaws.com/foldse-api/). The registration page uses HTTP. Use a dedicated API password. If the provider gives you an HTTPS base URL, use it for API requests. The client appends `/auth/foldmodel_multicategory/` for training and `/auth/foldmodel_multicategory_json/` for evaluation. Set credentials in your shell before extraction.
+When registration works again, request an API account on the [FOLD-SE-M service](http://ec2-52-0-60-249.compute-1.amazonaws.com/foldse-api/). The registration page uses HTTP. Use a dedicated API password. If the provider gives you an HTTPS base URL, use it for API requests. The client appends `/auth/foldmodel_multicategory/` for training and `/auth/foldmodel_multicategory_json/` for evaluation. Set credentials in your shell before extraction.
 
 ```bash
 read -rp 'FOLD-SE-M HTTPS base URL: ' FOLDSEM_API_URL
@@ -45,6 +57,8 @@ export FOLDSEM_ALLOW_HTTP=1
 CNN training is local and needs no API account. Rule extraction sends the binary filter activations and class IDs for the train, validation, and test sets to the configured service. The service returns the rule set, model, and evaluation metrics.
 
 ## Reproduce the paper experiments
+
+Use `--train-only` to produce CNN checkpoints and held-out CNN metrics while the API is unavailable. The full commands below also require working FOLD-SE-M credentials.
 
 ```bash
 python run_experiment.py --dataset P3.1 --method nfs
@@ -75,18 +89,20 @@ The presets follow Appendices A and B for the reported training and FOLD-SE-M hy
 
 ### Train and extract separately
 
+You can train the checkpoints and export the filter tables while waiting for API access.
+
 ```bash
 python run_experiment.py --dataset P3.1 --method nfs --train-only
 
 # Use the execution directory printed above.
 execution_dir="runs/nfs/p3-1/vgg16/REPLACE_WITH_EXECUTION_ID"
 for run_dir in "$execution_dir"/run*; do
-  python generate_results.py --run-dir "$run_dir" || exit 1
+  python generate_results.py --run-dir "$run_dir" --tables-only || exit 1
 done
 python scripts/aggregate_execution.py "$execution_dir"
 ```
 
-Use `--tables-only` with `generate_results.py` to export CSVs locally. Use `--checkpoint latest` to extract from final-epoch weights or `--top-filter-images 10` for filter activation overlays. Rule outputs are under `rule_extraction/` in each run, including `rules.txt`, `rules_raw.txt`, `foldsem_model.json`, filter tables and `metrics.json`. The execution summary reports mean and sample standard deviation across runs. Compare `final_test_acc`, `rule_accuracy.test`, and `program_size` to the paper's CNN accuracy, rule accuracy, and rule-set size, respectively. Rule accuracy follows the API's returned scale.
+Once the API is available, rerun `generate_results.py` without `--tables-only` to learn and evaluate rules. Use `--checkpoint latest` to extract from final-epoch weights or `--top-filter-images 10` for filter activation overlays. Rule outputs are under `rule_extraction/` in each run, including `rules.txt`, `rules_raw.txt`, `foldsem_model.json`, filter tables and `metrics.json`. The execution summary reports mean and sample standard deviation across runs. Compare `final_test_acc`, `rule_accuracy.test`, and `program_size` to the paper's CNN accuracy, rule accuracy, and rule-set size, respectively. Rule accuracy follows the API's returned scale.
 
 ## View filter heatmaps
 
@@ -106,6 +122,8 @@ python visualize_filters.py --run-dir "$run_dir" --split test --top-k 3
 Figure 3 mode picks the first positive filter predicate in the first rule for each class. A class with no positive filter predicate in its first rule appears without images. For each selected filter, the gallery ranks images by the L2 norm of the feature-map entries. The default checkpoint matches the one used in rule extraction when rule metadata is available, and falls back to the best validation checkpoint.
 
 ## Label rules with concepts
+
+Labeling runs locally and requires an existing `rule_extraction/rules.txt` for the run.
 
 For the Places presets, download the [ADE20K full annotated dataset](https://groups.csail.mit.edu/vision/datasets/ADE20K/) and extract the version containing `images/ADE/training` with per-image JSON annotations and instance masks.
 
@@ -158,10 +176,10 @@ my_images/
 
 ```bash
 python run_experiment.py --dataset custom --data-dir /path/to/my_images \
-  --method nfs --runs 1
+  --method nfs --runs 1 --train-only
 ```
 
-You can also put class directories directly under `my_images/`. The loader makes a stratified 80/10/10 split with a fixed seed. Use explicit splits for very small datasets or when splitting must respect groups such as subjects or recording sessions. Images are resized to 224 × 224. Custom class IDs are assigned in alphabetical folder order, starting at zero. Try a one-epoch training run first by adding `--epochs 1 --train-only`. Use `--model resnet50` to select ResNet50 for a custom dataset or `--k` to set the number of class-specific filters.
+You can also put class directories directly under `my_images/`. The loader makes a stratified 80/10/10 split with a fixed seed. Use explicit splits for very small datasets or when splitting must respect groups such as subjects or recording sessions. Images are resized to 224 × 224. Custom class IDs are assigned in alphabetical folder order, starting at zero. Try a one-epoch training run first by adding `--epochs 1`. Use `--model resnet50` to select ResNet50 for a custom dataset or `--k` to set the number of class-specific filters.
 
 ## License
 
